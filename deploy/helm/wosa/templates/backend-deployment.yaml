@@ -113,13 +113,17 @@ spec:
             - name: ENVIRONMENT
               value: {{ .Values.backend.env.environment | quote }}
             - name: LLM_NIM_URL
-              {{- if .Values.nimOperator.llm.enabled }}
+              {{- if .Values.nimServing.llm.enabled }}
+              value: "http://{{ .Values.nimServing.llm.service.name }}-predictor.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.nimServing.llm.service.port }}/v1"
+              {{- else if .Values.nimOperator.llm.enabled }}
               value: "http://{{ .Values.nimOperator.llm.service.name }}.{{ include "wosa.namespace" . }}.svc.cluster.local:{{ .Values.nimOperator.llm.expose.service.port }}/v1"
               {{- else }}
               value: {{ .Values.backend.env.llmNimUrl | quote }}
               {{- end }}
             - name: LLM_MODEL
-              {{- if .Values.nimOperator.llm.enabled }}
+              {{- if .Values.nimServing.llm.enabled }}
+              value: {{ trimPrefix "nvcr.io/nim/" .Values.nimServing.llm.image.repository | quote }}
+              {{- else if .Values.nimOperator.llm.enabled }}
               value: {{ trimPrefix "nvcr.io/nim/" .Values.nimOperator.llm.image.repository | quote }}
               {{- else }}
               value: {{ .Values.backend.env.llmModel | quote }}
@@ -141,13 +145,17 @@ spec:
             - name: LLM_CACHE_TTL_SECONDS
               value: {{ .Values.backend.env.llmCacheTtlSeconds | quote }}
             - name: EMBEDDING_NIM_URL
-              {{- if .Values.nimOperator.embedding.enabled }}
+              {{- if .Values.nimServing.embedding.enabled }}
+              value: "http://{{ .Values.nimServing.embedding.service.name }}-predictor.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.nimServing.embedding.service.port }}/v1"
+              {{- else if .Values.nimOperator.embedding.enabled }}
               value: "http://{{ .Values.nimOperator.embedding.service.name }}.{{ include "wosa.namespace" . }}.svc.cluster.local:{{ .Values.nimOperator.embedding.expose.service.port }}/v1"
               {{- else }}
               value: {{ .Values.backend.env.embeddingNimUrl | quote }}
               {{- end }}
             - name: RAIL_API_URL
-              {{- if .Values.nimOperator.llm.enabled }}
+              {{- if .Values.nimServing.llm.enabled }}
+              value: "http://{{ .Values.nimServing.llm.service.name }}-predictor.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.nimServing.llm.service.port }}/v1"
+              {{- else if .Values.nimOperator.llm.enabled }}
               value: "http://{{ .Values.nimOperator.llm.service.name }}.{{ include "wosa.namespace" . }}.svc.cluster.local:{{ .Values.nimOperator.llm.expose.service.port }}/v1"
               {{- else }}
               value: {{ .Values.backend.env.railApiUrl | quote }}
@@ -226,20 +234,32 @@ spec:
             {{- end }}
             # --- Secrets ---
             - name: NVIDIA_API_KEY
+              {{- if .Values.nimServing.llm.enabled }}
+              value: ""
+              {{- else }}
               valueFrom:
                 secretKeyRef:
                   name: {{ include "wosa.secret.name" . }}
                   key: nvidia-api-key
+              {{- end }}
             - name: EMBEDDING_API_KEY
+              {{- if .Values.nimServing.embedding.enabled }}
+              value: ""
+              {{- else }}
               valueFrom:
                 secretKeyRef:
                   name: {{ include "wosa.secret.name" . }}
                   key: embedding-api-key
+              {{- end }}
             - name: RAIL_API_KEY
+              {{- if .Values.nimServing.llm.enabled }}
+              value: ""
+              {{- else }}
               valueFrom:
                 secretKeyRef:
                   name: {{ include "wosa.secret.name" . }}
                   key: rail-api-key
+              {{- end }}
             - name: NEMO_RETRIEVER_API_KEY
               valueFrom:
                 secretKeyRef:

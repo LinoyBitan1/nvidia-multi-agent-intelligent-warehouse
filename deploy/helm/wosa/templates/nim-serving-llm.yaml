@@ -1,0 +1,143 @@
+{{- $nim := .Values.nimServing.llm -}}
+{{- if $nim.enabled }}
+# ---------------------------------------------------------------------------
+# NIM Serving — LLM (KServe RawDeployment)
+# ServingRuntime + InferenceService + PVC for {{ $nim.displayName }}
+# ---------------------------------------------------------------------------
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  annotations:
+    opendatahub.io/apiProtocol: REST
+    opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
+    opendatahub.io/template-display-name: NVIDIA NIM
+    opendatahub.io/template-name: nvidia-nim-runtime
+    openshift.io/display-name: {{ $nim.displayName }}
+    runtimes.opendatahub.io/nvidia-nim: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+  name: {{ $nim.service.name }}
+spec:
+  annotations:
+    prometheus.io/path: /metrics
+    prometheus.io/port: "{{ $nim.service.port }}"
+  containers:
+    - name: kserve-container
+      image: "{{ $nim.image.repository }}:{{ $nim.image.tag }}"
+      ports:
+        - containerPort: {{ $nim.service.port }}
+          protocol: TCP
+      env:
+        - name: NIM_CACHE_PATH
+          value: /mnt/models/cache
+        - name: NGC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: NGC_API_KEY
+              name: {{ .Values.nimServing.secrets.ngcApiSecret }}
+      volumeMounts:
+        - mountPath: /dev/shm
+          name: shm
+        - mountPath: /mnt/models/cache
+          name: nim-pvc
+        - mountPath: /opt/nim/workspace
+          name: nim-workspace
+        - mountPath: /.cache
+          name: nim-cache
+        - mountPath: /opt/nim/nginx
+          name: nim-nginx
+        - mountPath: /opt/nim/generated_configs
+          name: nim-generated-configs
+        - mountPath: /opt/nim/.cache
+          name: nim-dot-cache
+        - mountPath: /opt/nim/.config
+          name: nim-dot-config
+        - mountPath: /opt/nim/.triton
+          name: nim-dot-triton
+  imagePullSecrets:
+    - name: {{ .Values.nimServing.secrets.ngcPullSecret }}
+  multiModel: false
+  protocolVersions:
+    - grpc-v2
+    - v2
+  supportedModelFormats:
+    - name: {{ $nim.modelFormat }}
+      autoSelect: true
+      priority: 1
+      version: "{{ $nim.image.tag }}"
+  volumes:
+    - name: nim-pvc
+      persistentVolumeClaim:
+        claimName: {{ $nim.service.name }}-cache
+    - name: nim-workspace
+      emptyDir: {}
+    - name: nim-cache
+      emptyDir: {}
+    - name: nim-nginx
+      emptyDir: {}
+    - name: nim-generated-configs
+      emptyDir: {}
+    - name: nim-dot-cache
+      emptyDir: {}
+    - name: nim-dot-config
+      emptyDir: {}
+    - name: nim-dot-triton
+      emptyDir: {}
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 2Gi
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  annotations:
+    openshift.io/display-name: {{ $nim.displayName }}
+    serving.kserve.io/deploymentMode: RawDeployment
+  labels:
+    {{- if $nim.externalRoute }}
+    networking.kserve.io/visibility: exposed
+    {{- end }}
+    opendatahub.io/dashboard: "true"
+  name: {{ $nim.service.name }}
+spec:
+  predictor:
+    automountServiceAccountToken: false
+    {{- with $nim.securityContext }}
+    securityContext:
+{{ toYaml . | nindent 6 }}
+    {{- end }}
+    minReplicas: {{ $nim.replicas | default 1 }}
+    maxReplicas: {{ $nim.maxReplicas | default 1 }}
+    model:
+      modelFormat:
+        name: {{ $nim.modelFormat }}
+      runtime: {{ $nim.service.name }}
+      resources:
+{{ toYaml $nim.resources | nindent 8 }}
+      env:
+        - name: HOME
+          value: /.cache
+        - name: TRITON_CACHE_DIR
+          value: /.cache/triton
+    {{- with $nim.tolerations }}
+    tolerations:
+{{ toYaml . | nindent 6 }}
+    {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $nim.service.name }}-cache
+  labels:
+    opendatahub.io/managed: "true"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if $nim.storage.storageClass }}
+  storageClassName: {{ $nim.storage.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $nim.storage.size | default "100Gi" }}
+{{- end }}

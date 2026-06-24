@@ -398,6 +398,78 @@ monitoring:
       enabled: true
 
 # ---------------------------------------------------------------------------
+# NIM Serving via KServe (RHOAI) — disabled by default.
+# When enabled, creates ServingRuntime + InferenceService + PVC for each model.
+# Uses KServe RawDeployment mode (no Knative). Requires KServe CRDs and RHOAI
+# NIM integration enabled on the cluster.
+# This is an alternative to nimOperator (below) — enable one path, not both.
+# ---------------------------------------------------------------------------
+nimServing:
+  secrets:
+    ngcApiSecret: "ngc-api"
+    ngcPullSecret: "ngc-secret"
+  llm:
+    enabled: false
+    displayName: "Llama 3.3 Nemotron Super 49B v1.5"
+    modelFormat: "llama-3-3-nemotron-super-49b-v1-5"
+    image:
+      repository: nvcr.io/nim/nvidia/llama-3.3-nemotron-super-49b-v1.5
+      tag: "latest"
+    service:
+      name: "nim-llama-3-3-nemotron-super-49b-v1-5"
+      port: 8000
+    resources:
+      limits:
+        cpu: 16
+        memory: 64Gi
+        nvidia.com/gpu: 2
+      requests:
+        cpu: 8
+        memory: 32Gi
+        nvidia.com/gpu: 2
+    storage:
+      size: "500Gi"
+      storageClass: ""
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    securityContext: {}
+    externalRoute: false
+    replicas: 1
+    maxReplicas: 1
+  embedding:
+    enabled: false
+    displayName: "Llama Nemotron Embed VL 1B v2"
+    modelFormat: "llama-nemotron-embed-vl-1b-v2"
+    image:
+      repository: nvcr.io/nim/nvidia/llama-nemotron-embed-vl-1b-v2
+      tag: "1.12.0"
+    service:
+      name: "nim-llama-nemotron-embed-vl-1b-v2"
+      port: 8000
+    resources:
+      limits:
+        cpu: 16
+        memory: 64Gi
+        nvidia.com/gpu: 1
+      requests:
+        cpu: 8
+        memory: 32Gi
+        nvidia.com/gpu: 1
+    storage:
+      size: "100Gi"
+      storageClass: ""
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    securityContext: {}
+    externalRoute: false
+    replicas: 1
+    maxReplicas: 1
+
+# ---------------------------------------------------------------------------
 # NIM Operator integration (disabled by default).
 # When enabled AND the NIM Operator CRD is present on the cluster, NIMCache +
 # NIMService resources are created for self-hosted LLM and embedding inference
@@ -494,6 +566,7 @@ nimOperator:
         periodSeconds: 30
         failureThreshold: 120
 
+# ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # OpenShift support (disabled by default — zero impact on vanilla Kubernetes)
 # ---------------------------------------------------------------------------

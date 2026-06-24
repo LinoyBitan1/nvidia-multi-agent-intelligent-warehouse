@@ -170,6 +170,80 @@ nimOperator:
         failureThreshold: 120
 
 # ---------------------------------------------------------------------------
+# NIM Serving via RHOAI InferenceService (disabled by default).
+# When enabled, creates ServingRuntime + InferenceService + PVC for each model
+# using KServe RawDeployment mode managed by RHOAI.
+# Enable with: --set nimServing.llm.enabled=true,nimServing.embedding.enabled=true
+# Requires: RHOAI with KServe installed, NIM integration enabled on cluster.
+# ---------------------------------------------------------------------------
+nimServing:
+  secrets:
+    ngcApiSecret: "ngc-api"
+    ngcPullSecret: "ngc-secret"
+  llm:
+    enabled: false
+    displayName: "Llama 3.3 Nemotron Super 49B v1.5"
+    modelFormat: "llama-3-3-nemotron-super-49b-v1-5"
+    image:
+      repository: nvcr.io/nim/nvidia/llama-3.3-nemotron-super-49b-v1.5
+      tag: "latest"
+    service:
+      name: "nim-llama-3-3-nemotron-super-49b-v1-5"
+      port: 8000
+    resources:
+      limits:
+        cpu: 16
+        memory: 64Gi
+        nvidia.com/gpu: 2
+      requests:
+        cpu: 8
+        memory: 32Gi
+        nvidia.com/gpu: 2
+    storage:
+      size: "500Gi"
+      storageClass: ""
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    securityContext:
+      fsGroup: 1000
+    externalRoute: false
+    replicas: 1
+    maxReplicas: 1
+  embedding:
+    enabled: false
+    displayName: "Llama Nemotron Embed VL 1B v2"
+    modelFormat: "llama-nemotron-embed-vl-1b-v2"
+    image:
+      repository: nvcr.io/nim/nvidia/llama-nemotron-embed-vl-1b-v2
+      tag: "1.12.0"
+    service:
+      name: "nim-llama-nemotron-embed-vl-1b-v2"
+      port: 8000
+    resources:
+      limits:
+        cpu: 16
+        memory: 64Gi
+        nvidia.com/gpu: 1
+      requests:
+        cpu: 8
+        memory: 32Gi
+        nvidia.com/gpu: 1
+    storage:
+      size: "100Gi"
+      storageClass: ""
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    securityContext:
+      fsGroup: 1000
+    externalRoute: false
+    replicas: 1
+    maxReplicas: 1
+
+# ---------------------------------------------------------------------------
 # Milvus GPU acceleration (optional)
 # ---------------------------------------------------------------------------
 milvus:
