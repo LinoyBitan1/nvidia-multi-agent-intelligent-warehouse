@@ -81,6 +81,56 @@ Minimum for reproduction: 3 × NVIDIA A100 80GB / H100 GPUs, 638 GiB storage. Ad
 > the hosted NVIDIA endpoints (`integrate.api.nvidia.com/v1`) and no GPU nodes are
 > required. Only the `NVIDIA_API_KEY` secret is needed.
 
+### vLLM Alternative (KServe)
+
+The LLM can also be served via **vLLM on KServe** instead of the NIM Operator.
+This uses the open-source vLLM image (`quay.io/modh/vllm:rhoai-2.25-cuda`) with
+a KServe InferenceService — no NIM Operator or NGC image pull required for the
+LLM. The embedding model is not compatible with vLLM and stays on NIM or the
+hosted API.
+
+**Requirements:** Red Hat OpenShift AI (RHOAI) with KServe enabled. NIM Operator
+is NOT required for the LLM when using vLLM.
+
+**How to enable:**
+
+```bash
+helm install wosa deploy/helm/wosa/ \
+  -n $NAMESPACE \
+  -f deploy/helm/wosa/values-openshift.yaml \
+  --set openshift.ngcSecret.password="$NGC_API_KEY" \
+  --set nimOperator.llm.enabled=false \
+  --set vllm.models.llm.enabled=true
+```
+
+This creates a KServe ServingRuntime + InferenceService for the LLM, with a
+companion Service (`llm-vllm`) that bridges port 8000→8080 so the backend
+connects without code changes. The model downloads from HuggingFace on startup
+(not gated — no HF token needed).
+
+**GPU tolerations:** Default to empty `[]`. Customize per your cluster:
+
+```bash
+oc get nodes -l nvidia.com/gpu.present=true \
+-o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.taints}{"\n"}{end}'
+```
+
+Pass matching tolerations via `values-openshift.yaml` under `vllm.models.llm.tolerations`.
+
+**Storage:** vLLM downloads the model to an emptyDir on startup — no PVC
+required. The model is re-downloaded on pod restart.
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `vllm.models.llm.enabled` | `false` | Deploy LLM via vLLM + KServe |
+| `vllm.models.llm.modelId` | `nvidia/Llama-3_3-Nemotron-Super-49B-v1_5` | HuggingFace model ID |
+| `vllm.models.llm.servedName` | `nvidia/llama-3.3-nemotron-super-49b-v1.5` | API model name |
+| `vllm.models.llm.trustRemoteCode` | `true` | Required for this model architecture |
+| `vllm.models.llm.resources.limits.nvidia.com/gpu` | `2` | GPU allocation (= tensor-parallel-size) |
+| `vllm.models.llm.tolerations` | `[]` | GPU node tolerations |
+| `vllm.servingRuntime.image.repository` | `quay.io/modh/vllm` | vLLM container image |
+| `vllm.servingRuntime.image.tag` | `rhoai-2.25-cuda` | vLLM image tag |
+
 ## Deployment Files
 
 All OpenShift customizations are in the `deploy/` folder. The upstream codebase is modified only where strictly necessary (env var fallbacks for DB connections and file paths).

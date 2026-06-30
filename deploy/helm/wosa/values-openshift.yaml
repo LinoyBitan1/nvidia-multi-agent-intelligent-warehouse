@@ -170,6 +170,46 @@ nimOperator:
         failureThreshold: 120
 
 # ---------------------------------------------------------------------------
+# vLLM on KServe (alternative to NIM Operator — uses open-source vLLM image)
+# To use vLLM instead of NIM, disable the NIM model and enable the vLLM model:
+#   --set nimOperator.llm.enabled=false --set vllm.models.llm.enabled=true
+# ---------------------------------------------------------------------------
+vllm:
+  huggingFaceToken: ""
+  servingRuntime:
+    name: vllm-serving-runtime
+    image:
+      repository: quay.io/modh/vllm
+      tag: "rhoai-2.25-cuda"
+    secrets:
+      huggingFaceToken: "hf-token"
+
+  models:
+    llm:
+      enabled: false
+      replicas: 1
+      service:
+        name: "llm-vllm"
+      modelId: "nvidia/Llama-3_3-Nemotron-Super-49B-v1_5"
+      servedName: "nvidia/llama-3.3-nemotron-super-49b-v1.5"
+      trustRemoteCode: true
+      extraArgs: []
+      resources:
+        limits:
+          nvidia.com/gpu: 2
+          memory: "64Gi"
+          cpu: "16"
+        requests:
+          nvidia.com/gpu: 2
+          memory: "32Gi"
+          cpu: "8"
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      securityContext: {}
+
+# ---------------------------------------------------------------------------
 # Milvus GPU acceleration (optional)
 # ---------------------------------------------------------------------------
 milvus:

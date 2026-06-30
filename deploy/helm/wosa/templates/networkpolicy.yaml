@@ -84,6 +84,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/managed-by: k8s-nim-operator
+        - podSelector:
+            matchLabels:
+              component: predictor
     # Allow external HTTPS (port 443) for NVIDIA cloud API calls
     - to:
         - ipBlock:

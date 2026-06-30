@@ -1,0 +1,64 @@
+{{- $llmEnabled := (and .Values.vllm .Values.vllm.models .Values.vllm.models.llm .Values.vllm.models.llm.enabled) -}}
+{{- if $llmEnabled }}
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: {{ .Values.vllm.servingRuntime.name }}
+  annotations:
+    openshift.io/display-name: vLLM NVIDIA GPU ServingRuntime for KServe
+    opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
+    opendatahub.io/runtime-version: {{ .Values.vllm.servingRuntime.image.tag | quote }}
+  labels:
+    opendatahub.io/dashboard: "true"
+spec:
+  annotations:
+    opendatahub.io/kserve-runtime: vllm
+    opendatahub.io/apiProtocol: REST
+    opendatahub.io/template-display-name: vLLM ServingRuntime for KServe (GPU)
+    opendatahub.io/template-name: vllm-runtime-gpu
+    serving.knative.dev/progress-deadline: 60m
+    prometheus.io/path: /metrics
+    prometheus.io/port: "8080"
+  containers:
+  - command:
+    - python3
+    - -m
+    - vllm.entrypoints.openai.api_server
+    args:
+    - --port=8080
+    env:
+    - name: HOME
+      value: /vllm
+    - name: HF_HOME
+      value: /vllm/hf_home
+    - name: VLLM_SKIP_WARMUP
+      value: "true"
+    - name: HF_HUB_OFFLINE
+      value: "0"
+    - name: HF_TOKEN
+      valueFrom:
+        secretKeyRef:
+          key: HF_TOKEN
+          name: {{ .Values.vllm.servingRuntime.secrets.huggingFaceToken }}
+    image: {{ .Values.vllm.servingRuntime.image.repository }}:{{ .Values.vllm.servingRuntime.image.tag }}
+    name: kserve-container
+    ports:
+    - containerPort: 8080
+      protocol: TCP
+    volumeMounts:
+    - name: shm
+      mountPath: /dev/shm
+    - name: vllm-home
+      mountPath: /vllm
+  multiModel: false
+  supportedModelFormats:
+  - autoSelect: true
+    name: vLLM
+  volumes:
+  - name: shm
+    emptyDir:
+      medium: Memory
+      sizeLimit: 2Gi
+  - name: vllm-home
+    emptyDir: {}
+{{- end }}

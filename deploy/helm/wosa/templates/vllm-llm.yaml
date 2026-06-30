@@ -1,0 +1,65 @@
+{{- $model := .Values.vllm.models.llm }}
+{{- $isvcName := "vllm-llm" }}
+{{- if $model.enabled }}
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: {{ $isvcName }}
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+    openshift.io/display-name: {{ $isvcName }}
+    serving.knative.openshift.io/enablePassthrough: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+    networking.knative.dev/visibility: cluster-local
+spec:
+  predictor:
+    {{- with $model.securityContext }}
+    securityContext:
+{{ toYaml . | nindent 6 }}
+    {{- end }}
+    minReplicas: {{ $model.replicas | default 1 }}
+    maxReplicas: {{ $model.replicas | default 1 }}
+    model:
+      modelFormat:
+        name: vLLM
+      name: ""
+      runtime: {{ .Values.vllm.servingRuntime.name }}
+      resources:
+{{ toYaml $model.resources | nindent 8 }}
+      args:
+      - --model
+      - {{ $model.modelId }}
+      - --download-dir
+      - /vllm/model
+      - --served-model-name
+      - {{ $model.servedName }}
+      - --tensor-parallel-size
+      - {{ index $model.resources.limits "nvidia.com/gpu" | quote }}
+      {{- if $model.trustRemoteCode }}
+      - --trust-remote-code
+      {{- end }}
+      {{- range $model.extraArgs }}
+      - {{ . | quote }}
+      {{- end }}
+    {{- with $model.tolerations }}
+    tolerations:
+{{ toYaml . | nindent 4 }}
+    {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $model.service.name }}
+  labels:
+    app: {{ $model.service.name }}
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: isvc.{{ $isvcName }}-predictor
+{{- end }}
